@@ -304,7 +304,7 @@ if not matches:
         path = os.environ.get('ISSUES_FILE', '')
         if path:
             try:
-                with open(path) as f:
+                with open(path, encoding='utf-8') as f:
                     issues = json.load(f)
             except Exception:
                 issues = None

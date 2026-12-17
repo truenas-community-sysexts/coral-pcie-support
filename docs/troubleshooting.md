@@ -103,11 +103,13 @@ sudo: argv[2] mismatch, expected "...", got "..."
 TrueNAS turns on sudo's `log_subcmds` on these versions, and the sudo it
 ships kills any command with a single argument of 4096 bytes or more. The
 installers in releases built before the fix passed their release picker to
-Python as one argument of about 11 KB (issue #62).
+Python as one 11.6 KB argument (issue #62).
 
-`get.sh` on `main` is fixed, and it runs the release's own installer with
-the release pinned, which skips that installer's picker. So the README
-one-liner works with every release:
+`get.sh` on `main` is fixed. It picks the release itself and hands that
+release's scripts what they would otherwise look up: the downloaded image
+for an install, and `coral-lib.sh` and `restore.sh` beside the scripts. The
+release's own picker never runs, so the README one-liner works with every
+release:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pcie-support/main/get.sh | sudo bash

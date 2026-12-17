@@ -14,8 +14,7 @@ Changes since the initial project baseline, organized by area.
 
 ## Install / Restore Scripts
 
-- **Installers run under sudo on TrueNAS 24.10 to 25.10.** The release picker in `get.sh`, `install.sh` and `uninstall.sh` was passed to Python as one 11.6 KB `python3 -c` argument. TrueNAS turns on sudo's `log_subcmds` on these versions, and the sudo it ships kills any command with an argument of 4096 bytes or more (`sudo: argv[2] mismatch`), so `curl ... | sudo bash` failed for anyone not logged in as root (#62). The picker now runs as `python3 -` from a quoted heredoc and reads the release pages from the file named by `RELEASES_FILE`. A test holds every inline `python3 -c` program in the scripts under 2048 bytes.
-
+- **Installers run under sudo on TrueNAS 24.10 to 25.10.** The release picker in `get.sh`, `install.sh` and `uninstall.sh` was passed to Python as one 11.6 KB `python3 -c` argument. TrueNAS turns on sudo's `log_subcmds` on these versions, and the sudo it ships kills any command with an argument of 4096 bytes or more (`sudo: argv[2] mismatch`), so `curl ... | sudo bash` failed for anyone not logged in as root (#62). The picker now runs as `python3 -` from a quoted heredoc and reads the release pages from the file named by `RELEASES_FILE`. A test holds every inline `-c` program in the scripts under 2048 bytes.
 - **Custom source repository.** `install.sh` accepts `--repo=OWNER/NAME` and the `CORAL_REPO` environment variable, so installs from a fork pull artifacts from the fork's releases instead of upstream. The selected repo is recorded in `${PERSIST_DIR}/.coral-repo`.
 - **Branch-aware preinit error messages.** `coral-preinit.sh` reads `.coral-repo` and points kernel-mismatch error output at the source repo's releases page.
 - **Bounded curl downloads.** `install.sh` caps every release/install-script download with `--max-time`, so a stalled connection fails fast instead of hanging the install indefinitely.

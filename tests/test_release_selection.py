@@ -696,9 +696,10 @@ approved_release_tag
                       p.stderr)
 
 
-def inline_python_args(text):
-    """The quoted program text of every `python3 -c` in a shell script."""
-    for m in re.finditer(r"python3 -c ([\"'])", text):
+def inline_programs(text):
+    """The quoted text after every `-c` in a shell script (python3 -c,
+    python3 -I -c, bash -c, ...): each is one argument to the command."""
+    for m in re.finditer(r"(?<![\w-])-c\s*([\"'])", text):
         i = j = m.end()
         if m.group(1) == "'":
             j = text.index("'", i)
@@ -727,10 +728,10 @@ class SudoArgumentLimit(unittest.TestCase):
             self.assertEqual(lines[end + 1], "PY", path.name)
             self.assertNotIn("PY", lines[begin:end + 1], path.name)
 
-    def test_no_inline_python_argument_nears_the_limit(self):
+    def test_no_inline_program_nears_the_limit(self):
         found = 0
         for path in self.SCRIPTS:
-            for body in inline_python_args(path.read_text()):
+            for body in inline_programs(path.read_text()):
                 found += 1
                 self.assertLessEqual(len(body.encode()), 2048,
                                      f"{path.name}: {body[:60]!r}")
