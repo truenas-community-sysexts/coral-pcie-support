@@ -21,7 +21,7 @@ Builds come in two channels: **Stable** (TrueNAS releases) and **Preview** (True
 
 The table below is generated from the TrueNAS kernel map and this repo's **actual published releases**, so it lists every known stable kernel, not just the ones with a build. A row with a linked release is installable right now; a row without one is not, so check back after the daily build, or [build it yourself](docs/build.md).
 
-A build is keyed to the kernel, not the TrueNAS version: TrueNAS point releases often ship the same kernel, so one release covers every version listed on its row. Rows marked "not built yet" are kernels no release targets so far. The Train column is the TrueNAS train of the versions on a row (`27`, `25.10`). Rows marked "end of support" belong to a train that gets no new builds; any build already listed there still installs.
+A build is keyed to the kernel, not the TrueNAS version: TrueNAS point releases often ship the same kernel, so one release covers every version listed on its row. Rows marked "not built yet" are kernels no release targets so far. The Train column is the TrueNAS train of the versions on a row (`27`, `25.10`). Rows marked "end of support" belong to a train that gets no new builds; any build already listed there still installs. Builds are made for the newest TrueNAS major, and for the train before it until two years after that major shipped; each new major is picked up automatically when it ships.
 
 `get.sh` matches releases by your running kernel (`uname -r`), so any TrueNAS version on a row is installable whether or not that exact version ever had its own build. Of the builds for your kernel, it installs the newest one approved for your TrueNAS train: stable systems only ever receive promoted (hardware verified) builds, and preview systems receive a preview build only after its preview hardware test signs it off. When nothing is approved for your kernel yet, it says so and names the hardware test that is waiting for a tester.
 
@@ -45,7 +45,7 @@ A build is keyed to the kernel, not the TrueNAS version: TrueNAS point releases 
 
 ### Prerequisites
 
-- A supported TrueNAS SCALE version (25.x stable or 27 RC) on amd64 (see [Supported TrueNAS versions](#supported-truenas-versions) above; the installer auto-detects yours)
+- A supported TrueNAS SCALE version (25.10, 27, or a 27 RC) on amd64 (see [Supported TrueNAS versions](#supported-truenas-versions) above; the installer auto-detects yours)
 - Coral PCIe TPU installed and visible (`lspci -nnk | grep 089a`)
 - Root/sudo access
 - Internet access (to download the release)

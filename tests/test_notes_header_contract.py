@@ -1,7 +1,7 @@
 """Contract tests: every parser of the release-notes header against the
 header build.yml actually renders.
 
-install.sh (stable-channel preview lock), check-kernel-coverage.py,
+install.sh (stable-channel preview lock), plan-stable-builds.py,
 promote.yml and gen-supported-versions.py all read the TrueNAS version out
 of the notes header ("for TrueNAS SCALE <version> (<train>)"). A k-tag
 carries no BETA/RC marker, so for kernel-tagged releases that header is the
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from release_fixtures import release
 from test_gen_supported_versions import gsv
-from test_kernel_coverage import run_coverage
+from test_plan_stable_builds import run_coverage
 from test_promote_ranking import decide, ranking_snippet
 from test_release_selection import run_selection
 
@@ -106,8 +106,7 @@ class InstallerContract(unittest.TestCase):
 class CoverageContract(unittest.TestCase):
     def test_stable_header_counts_as_coverage(self):
         rel = rendered_release("25.10.9", "Goldeye", K99)
-        self.assertEqual(run_coverage([rel], kver=K99),
-                         f"promoted {rel['tag_name']}")
+        self.assertEqual(run_coverage([rel], kver=K99), rel["tag_name"])
 
     def test_preview_header_never_counts_as_coverage(self):
         rel = rendered_release("26.0.0-BETA.1", "Halfmoon", K99)

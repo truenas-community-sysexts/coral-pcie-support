@@ -68,8 +68,9 @@ except Exception as e:
 # Train key of a TrueNAS version: the major version from 26 on (26.0.0-BETA.3
 # and 26.1.2 are both train 26), major.minor before that (25.10.7 is 25.10,
 # 25.04.2.6 is 25.04). Fails on anything else. The same rule as
-# nvidia-driver-support's get.sh; promote.yml's trainKey and
-# check-kernel-coverage.py's train_key are held to it by the tests.
+# nvidia-driver-support's get.sh; promote.yml's trainKey and the train_key
+# of truenas_trains.py and gen-supported-versions.py are held to it by the
+# tests.
 truenas_train_key() {
     local v="$1" major minor
     major="${v%%.*}"
