@@ -652,11 +652,9 @@ jobs:
           GASKET_REPO: ${{ needs.resolve.outputs.gasket_repo }}
           RUNNER_IMAGE: ${{ needs.resolve.outputs.runner }}
           BUILD_SHA: ${{ github.sha }}
-          RUN_NUMBER: ${{ steps.build_id.outputs.run_number }}
           REPO: ${{ github.repository }}
-          SHORT_KVER: ${{ steps.kver.outputs.short_kver }}
         run: |
-          envsubst '${TRUENAS_VERSION} ${TRAIN_NAME} ${GASKET_DRIVER} ${GASKET_REF} ${GASKET_REPO} ${REAL_KVER} ${RUNNER_IMAGE} ${BUILD_SHA} ${REPO} ${RUN_NUMBER} ${SHORT_KVER}' > release-notes.md <<'RELEASE_NOTES'
+          envsubst '${TRUENAS_VERSION} ${TRAIN_NAME} ${GASKET_DRIVER} ${GASKET_REF} ${GASKET_REPO} ${REAL_KVER} ${RUNNER_IMAGE} ${BUILD_SHA} ${REPO}' > release-notes.md <<'RELEASE_NOTES'
           ## Coral PCIe TPU Sysext for TrueNAS SCALE ${TRUENAS_VERSION} (${TRAIN_NAME})
 
           | Field | Value |

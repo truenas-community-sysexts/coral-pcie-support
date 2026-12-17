@@ -51,7 +51,6 @@ def render_notes(version, train, kver):
         "GASKET_REPO": "feranick/gasket-driver", "REAL_KVER": kver,
         "RUNNER_IMAGE": "ubuntu-24.04", "BUILD_SHA": "0" * 40,
         "REPO": "truenas-community-sysexts/coral-pcie-support",
-        "RUN_NUMBER": "50", "SHORT_KVER": kver.split("-")[0],
     }
     return re.sub(r"\$\{(\w+)\}",
                   lambda m: values.get(m.group(1), m.group(0)),

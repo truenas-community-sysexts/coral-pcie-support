@@ -251,6 +251,8 @@ if scripts_only:
     own = [r for r in candidates if built_train(r) == train]
     matches = [r for r in own if kver and kernel_match(r)] or own
 else:
+    # Not train-scoped, unlike hailo: coral ships kernel modules only, so an
+    # approved build for this kernel serves (hailo's userspace is per train).
     matches = [r for r in candidates if kernel_match(r)]
 if not matches:
     # Releases published before the Target kernel row existed can only be
