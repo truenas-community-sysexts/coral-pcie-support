@@ -584,9 +584,9 @@ class TrainKey(unittest.TestCase):
         # check-releases moves these versions, so pin the rule, not the keys:
         # the preview went from train 26 to 27 when TrueNAS 26 was renamed.
         tracked = json.loads(TRACKED.read_text())
-        stable = tracked["truenas"]["version"]
         preview = tracked["truenas_preview"]["version"]
-        self.assertIsNotNone(train_key(stable), stable)
+        for entry in tracked["truenas_trains"]:
+            self.assertIsNotNone(train_key(entry["version"]), entry)
         self.assertEqual(train_key(preview), preview.split(".")[0], preview)
 
 

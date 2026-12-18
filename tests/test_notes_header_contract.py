@@ -160,5 +160,29 @@ class SupportedVersionsContract(unittest.TestCase):
         self.assertEqual(parsed["26.0.0-BETA.1"][0]["train"], "Halfmoon")
 
 
+class NumericTrainLabel(unittest.TestCase):
+    """TrueNAS dropped codenames from 27 on: the header reads "(27)"."""
+    K67 = "6.18.67-production+truenas"
+
+    def setUp(self):
+        self.rel = rendered_release("27.0.1", "27", self.K67)
+
+    def test_header_renders_the_train_key(self):
+        self.assertEqual(self.rel["body"].splitlines()[0],
+                         "## Coral PCIe TPU Sysext for TrueNAS SCALE 27.0.1 (27)")
+
+    def test_installer_serves_it_on_its_train(self):
+        p = run_selection([self.rel], "27.0.2", self.K67)
+        self.assertEqual(p.stdout, self.rel["tag_name"], p.stderr)
+
+    def test_promote_reads_it_as_stable(self):
+        self.assertEqual(promote_parse(self.rel),
+                         {"ver": "27.0.1", "preview": False})
+
+    def test_table_reads_version_and_train(self):
+        r = gsv.parse_releases([self.rel])["27.0.1"][0]
+        self.assertEqual((r["train"], r["kver"]), ("27", self.K67))
+
+
 if __name__ == "__main__":
     unittest.main()
