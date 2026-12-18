@@ -1,7 +1,7 @@
 """Contract tests: every parser of the release-notes header against the
 header build.yml actually renders.
 
-install.sh (stable-channel preview lock), check-kernel-coverage.py,
+install.sh (stable-channel preview lock), plan-stable-builds.py,
 promote.yml and gen-supported-versions.py all read the TrueNAS version out
 of the notes header ("for TrueNAS SCALE <version> (<train>)"). A k-tag
 carries no BETA/RC marker, so for kernel-tagged releases that header is the
@@ -18,7 +18,7 @@ from pathlib import Path
 
 from release_fixtures import release
 from test_gen_supported_versions import gsv
-from test_kernel_coverage import run_coverage
+from test_plan_stable_builds import run_coverage
 from test_promote_ranking import decide, ranking_snippet
 from test_release_selection import run_selection
 
@@ -51,7 +51,6 @@ def render_notes(version, train, kver):
         "GASKET_REPO": "feranick/gasket-driver", "REAL_KVER": kver,
         "RUNNER_IMAGE": "ubuntu-24.04", "BUILD_SHA": "0" * 40,
         "REPO": "truenas-community-sysexts/coral-pcie-support",
-        "RUN_NUMBER": "50", "SHORT_KVER": kver.split("-")[0],
     }
     return re.sub(r"\$\{(\w+)\}",
                   lambda m: values.get(m.group(1), m.group(0)),
@@ -106,8 +105,7 @@ class InstallerContract(unittest.TestCase):
 class CoverageContract(unittest.TestCase):
     def test_stable_header_counts_as_coverage(self):
         rel = rendered_release("25.10.9", "Goldeye", K99)
-        self.assertEqual(run_coverage([rel], kver=K99),
-                         f"promoted {rel['tag_name']}")
+        self.assertEqual(run_coverage([rel], kver=K99), rel["tag_name"])
 
     def test_preview_header_never_counts_as_coverage(self):
         rel = rendered_release("26.0.0-BETA.1", "Halfmoon", K99)
@@ -158,6 +156,30 @@ class SupportedVersionsContract(unittest.TestCase):
         self.assertEqual((stable["train"], stable["kver"], stable["driver"]),
                          ("Goldeye", K99, "Gasket 1.0-18.4"))
         self.assertEqual(parsed["26.0.0-BETA.1"][0]["train"], "Halfmoon")
+
+
+class NumericTrainLabel(unittest.TestCase):
+    """TrueNAS dropped codenames from 27 on: the header reads "(27)"."""
+    K67 = "6.18.67-production+truenas"
+
+    def setUp(self):
+        self.rel = rendered_release("27.0.1", "27", self.K67)
+
+    def test_header_renders_the_train_key(self):
+        self.assertEqual(self.rel["body"].splitlines()[0],
+                         "## Coral PCIe TPU Sysext for TrueNAS SCALE 27.0.1 (27)")
+
+    def test_installer_serves_it_on_its_train(self):
+        p = run_selection([self.rel], "27.0.2", self.K67)
+        self.assertEqual(p.stdout, self.rel["tag_name"], p.stderr)
+
+    def test_promote_reads_it_as_stable(self):
+        self.assertEqual(promote_parse(self.rel),
+                         {"ver": "27.0.1", "preview": False})
+
+    def test_table_reads_version_and_train(self):
+        r = gsv.parse_releases([self.rel])["27.0.1"][0]
+        self.assertEqual((r["train"], r["kver"]), ("27", self.K67))
 
 
 if __name__ == "__main__":

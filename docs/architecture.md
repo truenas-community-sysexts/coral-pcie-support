@@ -34,19 +34,15 @@ This means we can skip scale-build entirely, reducing build time from hours to m
 
 ### Build Environment
 
-The runner image is resolved per-build so it stays compatible with whatever Debian release TrueNAS is on (the runner's GLIBC must be <= the TrueNAS rootfs's). For example, Debian Bookworm (GLIBC 2.36) maps to **ubuntu-22.04** (GLIBC 2.35); Ubuntu 24.04 (GLIBC 2.39) would produce binaries that won't run on a Bookworm-based rootfs. The current mapping table lives in [`.github/scripts/resolve-runner.sh`](../.github/scripts/resolve-runner.sh).
+The runner image must match the Debian release of the TrueNAS train being built (the runner's GLIBC must be <= the TrueNAS rootfs's). For example, Debian Bookworm (GLIBC 2.36, TrueNAS 25.10) builds on **ubuntu-22.04** (GLIBC 2.35); Ubuntu 24.04 (GLIBC 2.39) would produce binaries that won't run on a Bookworm-based rootfs. TrueNAS 27 is on Debian Trixie (GLIBC 2.41) and builds on **ubuntu-24.04**.
 
 The kernel modules are compiled with the same GCC major version that built the TrueNAS kernel, auto-detected from the kernel headers at build time (e.g., `gcc-12` for Bookworm). The version matters because kernel build configs can use compiler-specific flags (e.g., `-ftrivial-auto-var-init=zero` in GCC 12+) that older GCC versions don't support.
 
 #### Build runner resolution
 
-Both auto-bump check workflows resolve the runner before dispatching `build.yml`, then pass it as an input. The lookup is two cheap fetches against TrueNAS's own published build metadata (no ISO download needed):
+Each train in `.github/tracked-versions.json` pins its runner (`runner`), and the preview block pins the runner for the current beta/RC. TrueNAS only changes Debian release between majors, so a train's runner never changes. A new major starts as a preview, whose runner a person sets when its first beta builds; when the major ships, the daily check adopts it with that same runner.
 
-1. `download.truenas.com/TrueNAS-SCALE-<train>/<version>/GITMANIFEST` (~2 KB) pins the `truenas-build` commit that produced the ISO.
-2. `raw.githubusercontent.com/truenas/truenas-build/<sha>/conf/build.manifest` declares `debian_release:` (e.g. `"bookworm"`).
-3. A `case` statement in `.github/scripts/resolve-runner.sh` maps the Debian release to an Ubuntu runner image with a compatible GLIBC.
-
-When TrueNAS rebases onto a new Debian release, the auto-bump checks fail loud (`::error::unknown debian_release '<codename>'`) on the first scheduled run after the rebase. The fix is a one-line addition to the `case` statement. Detection is automated; the actual mapping decision stays human.
+Runners used to be resolved from the `GITMANIFEST` TrueNAS published next to each ISO. TrueNAS 27 publishes none, so the pin replaced that lookup.
 
 ### Caching Strategy
 
@@ -244,17 +240,17 @@ This is why:
 
 ## Automated Version Monitoring
 
-A daily workflow (`check-releases.yml`, 06:00 UTC) monitors TrueNAS releases and updates `.github/tracked-versions.json`.
+A daily workflow (`check-releases.yml`, 06:00 UTC) monitors the upstreams and updates `.github/tracked-versions.json`.
 
-### TrueNAS half
+### TrueNAS stable trains
 
-Queries `truenas/scale-build` GitHub tags for the highest stable `TS-*` release. When found:
+`tracked-versions.json` lists every supported train in `truenas_trains`. `.github/scripts/plan-stable-builds.py` reads `download.truenas.com` directly, in both of its layouts: `TrueNAS-SCALE-<codename>/<version>/` up to 25.10, `TrueNAS-<major>/<version>/` from 27 on (TrueNAS dropped codenames with 27). For every supported train it:
 
-- Resolves the train name from `download.truenas.com`'s directory listing
-- Gates on the matching ISO actually being published (tags can land hours before the ISO)
-- Updates `truenas.version` and `truenas.train` in `tracked-versions.json`
+- Lists the downloadable versions and resolves each one's kernel (`.github/kernel-map.json`, else the version's `rootfs.mtree`)
+- Plans a build of the newest version shipping each kernel that has no build of the current driver for that train, at most 4 per run. Only a version whose ISO and `.sha256` are published is built; while the newest is still uploading, an older version shipping the same kernel stands in
+- Moves the train's tracked `version` to its newest version whose ISO and `.sha256` are published
 
-This is critical because a new TrueNAS release may ship a different kernel, requiring recompiled kernel modules.
+A new major on `download.truenas.com` becomes a new train automatically, and the previous newest train is supported for two more years (`supported_until`). A new TrueNAS release often ships a different kernel, requiring recompiled kernel modules; point releases that reuse a kernel need no build.
 
 ### Gasket driver
 
@@ -264,4 +260,4 @@ Unlike the Hailo sysext (which caps the driver version at Frigate's pin), the ga
 
 ### Consolidated commit and dispatch
 
-If either upstream moved, the workflow writes the state file in one commit and dispatches the builds. Every build publishes as a pre-release with a hardware-test issue. A human verifies the build on Coral hardware and closes the issue as completed: `promote.yml` then approves the build for the TrueNAS train it was built for (a `verified-train` marker in its release notes) and, for a stable build, promotes it. Installs only ever receive approved builds (see [Per-train approval](build.md#per-train-approval)).
+If anything moved, the workflow writes the state file in one commit and dispatches the builds. Every dispatch names the TrueNAS version and driver, and the daily check also passes the train's runner and ISO URL from its plan; a manual run that leaves them blank gets them from the version's train in `tracked-versions.json`. Every build publishes as a pre-release with a hardware-test issue. A human verifies the build on Coral hardware and closes the issue as completed: `promote.yml` then approves the build for the TrueNAS train it was built for (a `verified-train` marker in its release notes) and makes it a full release, stable or preview. Installs only ever receive approved builds (see [Per-train approval](build.md#per-train-approval)).

@@ -64,7 +64,7 @@ echo "=== Removing Coral TPU sysext ==="
 # Unload order: apex first (depends on gasket), then gasket.
 NEEDS_REBOOT=0
 for mod in apex gasket; do
-    if lsmod 2>/dev/null | awk '{print $1}' | grep -qx "$mod"; then
+    if lsmod 2>/dev/null | awk -v m="$mod" '$1 == m {f = 1} END {exit !f}'; then
         REFCNT=$(lsmod | awk -v m="$mod" '$1 == m {print $3}')
         if [ "${REFCNT:-0}" -gt 0 ]; then
             echo "${mod} is currently in use (refcount: ${REFCNT})."

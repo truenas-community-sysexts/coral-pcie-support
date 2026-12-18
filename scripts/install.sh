@@ -83,10 +83,12 @@ do_check() {
 
     # 3. Kernel modules loaded (both gasket and apex required)
     local gasket_loaded=0 apex_loaded=0
-    if lsmod 2>/dev/null | awk '{print $1}' | grep -qx gasket; then
+    # awk reads all of its input: an early-exiting grep -q would SIGPIPE
+    # lsmod, and pipefail would turn a match into a failure.
+    if lsmod 2>/dev/null | awk '$1 == "gasket" {f = 1} END {exit !f}'; then
         gasket_loaded=1
     fi
-    if lsmod 2>/dev/null | awk '{print $1}' | grep -qx apex; then
+    if lsmod 2>/dev/null | awk '$1 == "apex" {f = 1} END {exit !f}'; then
         apex_loaded=1
     fi
     if [ "$gasket_loaded" = "1" ] && [ "$apex_loaded" = "1" ]; then
@@ -110,7 +112,7 @@ do_check() {
     fi
 
     # 5. Sysext merged into /usr
-    if systemd-sysext list 2>/dev/null | awk '{print $1}' | grep -qx coral; then
+    if systemd-sysext list 2>/dev/null | awk '$1 == "coral" {f = 1} END {exit !f}'; then
         record_pass "Sysext merged into /usr"
     else
         record_warn "Sysext not currently merged" \
@@ -196,7 +198,7 @@ do_check() {
         if [ -z "$preinit_log" ]; then
             record_warn "No coral-preinit entries this boot" \
                 "PREINIT may not be registered yet; reboot after install, or re-run install.sh"
-        elif printf '%s' "$preinit_log" | grep -q '^ERROR:'; then
+        elif grep -q '^ERROR:' <<< "$preinit_log"; then
             preinit_last=$(printf '%s' "$preinit_log" | grep '^ERROR:' | head -1)
             record_fail "PREINIT logged an error this boot: ${preinit_last}" \
                 "see full log: journalctl -b -t coral-preinit"
@@ -344,8 +346,9 @@ except Exception as e:
 # Train key of a TrueNAS version: the major version from 26 on (26.0.0-BETA.3
 # and 26.1.2 are both train 26), major.minor before that (25.10.7 is 25.10,
 # 25.04.2.6 is 25.04). Fails on anything else. The same rule as
-# nvidia-driver-support's get.sh; promote.yml's trainKey and
-# check-kernel-coverage.py's train_key are held to it by the tests.
+# nvidia-driver-support's get.sh; promote.yml's trainKey and the train_key
+# of truenas_trains.py and gen-supported-versions.py are held to it by the
+# tests.
 truenas_train_key() {
     local v="$1" major minor
     major="${v%%.*}"
@@ -529,6 +532,8 @@ if scripts_only:
     own = [r for r in candidates if built_train(r) == train]
     matches = [r for r in own if kver and kernel_match(r)] or own
 else:
+    # Not train-scoped, unlike hailo: coral ships kernel modules only, so an
+    # approved build for this kernel serves (hailo's userspace is per train).
     matches = [r for r in candidates if kernel_match(r)]
 if not matches:
     # Releases published before the Target kernel row existed can only be
@@ -938,7 +943,7 @@ RUNNING_KVER=$(uname -r)
 # would kill the script before the no-module-directory diagnostic prints.
 IMAGE_MODULE_DIRS=$(unsquashfs -l "${WORK_DIR}/coral.raw" 'usr/lib/modules/*' 2>/dev/null \
     | sed -n 's|^squashfs-root/usr/lib/modules/\([^/]*\)/.*|\1|p' | sort -u) || true
-if ! printf '%s\n' "$IMAGE_MODULE_DIRS" | grep -qxF "$RUNNING_KVER"; then
+if ! grep -qxF "$RUNNING_KVER" <<< "$IMAGE_MODULE_DIRS"; then
     echo "ERROR: this coral.raw was not built for the running kernel (${RUNNING_KVER})." >&2
     if [ -n "$IMAGE_MODULE_DIRS" ]; then
         echo "  Kernels in the image:" >&2
@@ -978,7 +983,7 @@ echo "Removing old coral sysext symlink..."
 if_real rm -f /run/extensions/coral.raw
 if [ "$DRY_RUN" != "1" ]; then
     UNMERGE_ERR=$(systemd-sysext unmerge 2>&1) || {
-        if printf '%s' "$UNMERGE_ERR" | grep -qi "no extensions"; then
+        if grep -qi "no extensions" <<< "$UNMERGE_ERR"; then
             true  # nothing was merged, harmless
         else
             echo "ERROR: systemd-sysext unmerge failed: ${UNMERGE_ERR}" >&2
