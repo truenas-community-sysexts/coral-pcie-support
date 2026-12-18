@@ -91,6 +91,8 @@ lsmod | grep -E 'gasket|apex'          # Modules loaded
 curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pcie-support/main/get.sh | sudo bash -s -- --uninstall
 ```
 
+The uninstaller refuses to run while `apex` or `gasket` is in use, which is the case whenever Frigate is running with the TPU. It lists the processes holding `/dev/apex*` and exits. Stop Frigate first, then run it again. `--uninstall --force` removes it anyway; the modules stay loaded until you reboot.
+
 ## Using with Frigate
 
 ### 1. Pass Through the Device
@@ -151,6 +153,7 @@ The `coral.raw` sysext contains:
 | `gasket.ko` | Gasket PCIe kernel module |
 | `apex.ko` | Apex driver for Coral TPU |
 | `coral-load.service` | Systemd service for automatic module loading |
+| `coral-preinit.sh` | TrueNAS PREINIT script that activates the sysext on every boot (the installer extracts it to the data pool and registers it) |
 | `51-coral-udev.rules` | Udev rules for `/dev/apex*` permissions |
 
 No firmware is needed. The Coral PCIe TPU works with just the kernel modules.

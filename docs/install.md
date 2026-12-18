@@ -17,9 +17,9 @@ curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pci
 | `get.sh` option | Description |
 | --- | --- |
 | `--release=TAG` | Use that release as given, with no selection (for example to test a build before it is approved) |
-| `--uninstall` | Run the approved release's `uninstall.sh` (with its `restore.sh` and `coral-lib.sh`) instead of installing |
+| `--uninstall` | Run the approved release's `uninstall.sh` (with its `restore.sh` and `coral-lib.sh`) instead of installing. It refuses while `apex` or `gasket` is in use (Frigate running): it lists the processes holding `/dev/apex*` and exits 1. Stop Frigate and run it again, or add `--force` to remove anyway and reboot afterward |
 | `--repo=OWNER/NAME` | Use a fork's releases (also `CORAL_REPO`) |
-| anything else | Passed to `install.sh` (or, with `--uninstall`, to `restore.sh`), e.g. `--pool=fast`, `--check`, `--dry-run`, `--force` |
+| anything else | Passed to `install.sh`, e.g. `--pool=fast`, `--check`, `--dry-run`. With `--uninstall`, passed to `restore.sh`, which takes `--force` (and `--help`) |
 
 Options go after `bash -s --`:
 
@@ -132,7 +132,9 @@ The install script selects a pool in this order:
 
 1. `--persist-path=PATH` (use this exact path, highest priority)
 2. `--pool=NAME` (use `/mnt/<NAME>/.config/coral`)
-3. **Auto-detect** (first ZFS pool that isn't `boot-pool`)
+3. **Existing config**: if exactly one `/mnt/*/.config/coral` exists, it is reused
+4. **Only data pool**: with no existing config and exactly one pool besides `boot-pool`, that pool
+5. **Prompt**: with several data pools (or configs on several pools), a numbered list to pick from on the terminal. With no terminal to prompt on (a script, a cron job, `ssh` without `-t`), the install stops and asks for `--pool` or `--persist-path`
 
 The PREINIT script finds the config at boot by scanning `/mnt/*/.config/coral/`, so it works even if the pool name changes.
 
@@ -149,5 +151,5 @@ If you want tighter permissions, edit the rule in the sysext to use `GROUP="vide
 | `get.sh` | Bootstrap on `main`: picks the approved release for this box and runs that release's `install.sh` (or `uninstall.sh`) |
 | `scripts/install.sh` | Downloads release, installs sysext, sets up persistence |
 | `scripts/uninstall.sh` | Discoverable alias: runs `restore.sh`, fetching it from the approved release when there is none beside it |
-| `scripts/restore.sh` | Uninstalls sysext, deregisters init script, cleans up persistent storage |
+| `scripts/restore.sh` | Uninstalls sysext, deregisters init script, cleans up persistent storage. Refuses while `apex` or `gasket` is in use unless given `--force` (reboot afterward) |
 | `scripts/coral-preinit.sh` | Boot-time script: activates sysext before apps start (bundled inside coral.raw at `/usr/lib/coral/`) |
