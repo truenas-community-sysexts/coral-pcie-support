@@ -10,7 +10,7 @@ curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pci
 
 `get.sh` lives on `main` and is the entry point for install, check and uninstall. It:
 
-1. reads the TrueNAS version (`midclt call system.info`) and derives the **train**: the major version from 26 on (every 26.x release, betas included, is train `26`), major.minor before that (`25.10`), and reads the running kernel (`uname -r`);
+1. reads the TrueNAS version (`midclt call system.info`) and derives the **train**: the major version from 26 on (every 27.x release, RCs included, is train `27`), major.minor before that (`25.10`), and reads the running kernel (`uname -r`);
 2. lists this repo's releases and picks the newest one **approved for that train** and **built for that kernel** (see [How a release is chosen](#how-a-release-is-chosen));
 3. downloads that release's `install.sh`, `coral-lib.sh`, `coral.raw` and `coral.raw.sha256`, checks the image against the checksum, and runs that release's installer with your arguments and the local image, so the image and the scripts always come from the same release.
 
