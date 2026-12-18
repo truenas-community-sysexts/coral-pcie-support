@@ -19,7 +19,7 @@ curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pci
 | `--release=TAG` | Use that release as given, with no selection (for example to test a build before it is approved) |
 | `--uninstall` | Run the approved release's `uninstall.sh` (with its `restore.sh` and `coral-lib.sh`) instead of installing. It refuses while `apex` or `gasket` is in use (Frigate running): it lists the processes holding `/dev/apex*` and exits 1. Stop Frigate and run it again, or add `--force` to remove anyway and reboot afterward |
 | `--repo=OWNER/NAME` | Use a fork's releases (also `CORAL_REPO`) |
-| anything else | Passed to `install.sh`, e.g. `--pool=fast`, `--check`, `--dry-run`. With `--uninstall`, passed to `restore.sh`, whose only option is `--force` |
+| anything else | Passed to `install.sh`, e.g. `--pool=fast`, `--check`, `--dry-run`. With `--uninstall`, passed to `restore.sh`, which takes `--force` (and `--help`) |
 
 Options go after `bash -s --`:
 
