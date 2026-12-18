@@ -19,16 +19,24 @@ This means we can skip scale-build entirely, reducing build time from hours to m
 
 ```
 ┌──────────────────────────────────────────────────────────────┐
-│  Single GitHub Actions Job (runner resolved per-build)       │
+│  resolve job (ubuntu-latest)                                 │
+│                                                              │
+│  Read the inputs and tracked-versions.json: TrueNAS          │
+│  version, driver, ISO URL, the train's pinned runner         │
+├──────────────────────────────────────────────────────────────┤
+│  build job (the train's pinned runner)                       │
 │                                                              │
 │  1. Download TrueNAS ISO (cached)                            │
 │  2. Extract kernel headers from nested squashfs (cached)     │
 │  3. Detect real kernel version from headers                  │
-│  4. Clone feranick/gasket-driver at tracked ref               │
+│  4. Clone feranick/gasket-driver at tracked ref              │
 │  5. Build gasket.ko + apex.ko (gcc matching kernel)          │
 │  6. Assemble sysext tree (NO firmware, NO depmod)            │
 │  7. mksquashfs -> coral.raw (zstd compressed)                │
-│  8. Create GitHub release                                    │
+├──────────────────────────────────────────────────────────────┤
+│  release job (ubuntu-latest)                                 │
+│                                                              │
+│  8. Publish a pre-release, open its hardware-test issue      │
 └──────────────────────────────────────────────────────────────┘
 ```
 
@@ -62,9 +70,9 @@ Cache keys include version prefixes (e.g., `v3-`) to allow invalidation when the
 TrueNAS ISOs have a nested squashfs structure:
 
 ```
-TrueNAS-SCALE-25.10.2.1.iso
+TrueNAS-SCALE-25.10.2.1.iso       <- TrueNAS-<version>.iso from 27 on
 ├── live/filesystem.squashfs      <- installer-only (NO kernel headers)
-└── TrueNAS-SCALE.update          <- outer squashfs containing:
+└── TrueNAS-SCALE.update          <- TrueNAS.update from 27 on; outer squashfs containing:
     └── rootfs.squashfs           <- full rootfs with headers at:
         └── usr/src/linux-headers-truenas-production-amd64/
 ```
@@ -72,7 +80,7 @@ TrueNAS-SCALE-25.10.2.1.iso
 The extraction step:
 
 1. Mounts the ISO
-2. Extracts `rootfs.squashfs` from `TrueNAS-SCALE.update`
+2. Extracts `rootfs.squashfs` from the `.update` file (`TrueNAS-SCALE.update`, else `TrueNAS.update`, else any `*.update`)
 3. Extracts `usr/src/linux-headers-*` and `lib/modules/*` from the rootfs
 4. Selects the production headers (prefers `production` keyword, avoids `debug`)
 
@@ -146,7 +154,7 @@ ExecStart=/bin/bash -c '[ -e /sys/module/apex ] || /sbin/insmod /usr/lib/modules
 
 This is necessary because `/lib/modules/` is on a read-only ZFS dataset on TrueNAS. `depmod` cannot write module dependency files, so `modprobe` cannot find the module. `insmod` bypasses module dependency resolution entirely, loading the `.ko` directly by path.
 
-The load order matters: `gasket.ko` must be loaded first because `apex.ko` depends on the gasket framework. The `[ -e /sys/module/... ]` guards make each line idempotent. The PREINIT script normally loads the modules before `multi-user.target`, so by the time this service runs they are already in the kernel and the insmod calls are skipped. The service still acts as a backup if PREINIT registration is broken.
+The load order matters: `gasket.ko` must be loaded first because `apex.ko` depends on the gasket framework. The `[ -e /sys/module/... ]` guards make each line idempotent. The PREINIT script normally loads the modules before `multi-user.target`, so by the time this service runs they are already in the kernel and the insmod calls are skipped. The unit ships inside the sysext, so it only exists once PREINIT has merged the sysext: it retries the insmod calls after PREINIT, but it is no backup for a missing or broken PREINIT registration.
 
 ## TrueNAS Sysext Activation
 
@@ -162,17 +170,22 @@ TrueNAS does **not** use the standard `systemd-sysext merge` path (`/var/lib/ext
 
 `systemd-sysext` loop-mounts whatever the symlink resolves to. `loop_device_make_by_path()` is filesystem-agnostic, so the image can live on the ZFS data pool just as well as on the boot pool, and there is no need to copy it under `/usr/` first. Keeping the only copy on the data pool also means it already survives a TrueNAS update (which reclones `/usr` from scratch).
 
-The activation sequence:
+The activation sequence (`install.sh`):
 
 1. Image already on the data pool at `/mnt/<pool>/.config/coral/coral.raw`
-2. Create symlink: `ln -sf /mnt/<pool>/.config/coral/coral.raw /run/extensions/coral.raw`
-3. `systemd-sysext refresh` - merges the sysext via overlayfs
-4. `ldconfig` - updates shared library cache
+2. `rm -f /run/extensions/coral.raw` and `systemd-sysext unmerge` - drops a previous merge ("No extensions found" is fine; any other unmerge failure stops the install)
+3. Create symlink: `ln -sf /mnt/<pool>/.config/coral/coral.raw /run/extensions/coral.raw`
+4. `systemd-sysext refresh` - merges the sysext via overlayfs
+5. `ldconfig` - updates shared library cache
 
-The deactivation sequence:
+At boot, PREINIT runs steps 3 to 5 only.
 
-1. `rm -f /run/extensions/coral.raw`
-2. `systemd-sysext refresh` - unmerges
+The deactivation sequence (`restore.sh`):
+
+1. `rmmod apex`, then `rmmod gasket` - refused while a module is in use unless `--force` is given, which leaves the modules loaded until a reboot
+2. `rm -f /run/extensions/coral.raw`
+3. `systemd-sysext unmerge` - drops the overlay of every sysext
+4. `systemd-sysext refresh` and `ldconfig` - re-merges any other sysext still linked in `/run/extensions/` (e.g. NVIDIA)
 
 Because nothing is written under `/usr/`, neither activation nor deactivation toggles the `/usr` ZFS `readonly` property.
 
@@ -219,7 +232,9 @@ The install script selects a persistent storage pool in this order:
 
 1. `--persist-path=PATH` - exact path (highest priority)
 2. `--pool=NAME` - specific pool name, resolves to `/mnt/<NAME>/.config/coral`
-3. **Auto-detect** - first ZFS pool that is not `boot-pool`, resolves to `/mnt/<pool>/.config/coral`
+3. **Existing config** - the one `/mnt/*/.config/coral` that already exists, if there is exactly one
+4. **Only data pool** - with no existing config, the one ZFS pool that is not `boot-pool`, resolves to `/mnt/<pool>/.config/coral`
+5. **Prompt** - with several candidates, a numbered list on the terminal; with no terminal, the install exits and asks for `--pool` or `--persist-path`
 
 ## Read-Only Filesystem Constraints
 
