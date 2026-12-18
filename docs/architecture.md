@@ -240,17 +240,17 @@ This is why:
 
 ## Automated Version Monitoring
 
-A daily workflow (`check-releases.yml`, 06:00 UTC) monitors TrueNAS releases and updates `.github/tracked-versions.json`.
+A daily workflow (`check-releases.yml`, 06:00 UTC) monitors the upstreams and updates `.github/tracked-versions.json`.
 
-### TrueNAS half
+### TrueNAS stable trains
 
-Queries `truenas/scale-build` GitHub tags for the highest stable `TS-*` release. When found:
+`tracked-versions.json` lists every supported train in `truenas_trains`. `.github/scripts/plan-stable-builds.py` reads `download.truenas.com` directly, in both of its layouts: `TrueNAS-SCALE-<codename>/<version>/` up to 25.10, `TrueNAS-<major>/<version>/` from 27 on (TrueNAS dropped codenames with 27). For every supported train it:
 
-- Resolves the train name from `download.truenas.com`'s directory listing
-- Gates on the matching ISO actually being published (tags can land hours before the ISO)
-- Updates `truenas.version` and `truenas.train` in `tracked-versions.json`
+- Lists the downloadable versions and resolves each one's kernel (`.github/kernel-map.json`, else the version's `rootfs.mtree`)
+- Plans a build of the newest version shipping each kernel that has no build of the current driver for that train, at most 4 per run. Only a version whose ISO and `.sha256` are published is built; while the newest is still uploading, an older version shipping the same kernel stands in
+- Moves the train's tracked `version` to its newest version whose ISO and `.sha256` are published
 
-This is critical because a new TrueNAS release may ship a different kernel, requiring recompiled kernel modules.
+A new major on `download.truenas.com` becomes a new train automatically, and the previous newest train is supported for two more years (`supported_until`). A new TrueNAS release often ships a different kernel, requiring recompiled kernel modules; point releases that reuse a kernel need no build.
 
 ### Gasket driver
 
@@ -260,4 +260,4 @@ Unlike the Hailo sysext (which caps the driver version at Frigate's pin), the ga
 
 ### Consolidated commit and dispatch
 
-If either upstream moved, the workflow writes the state file in one commit and dispatches the builds. Every build publishes as a pre-release with a hardware-test issue. A human verifies the build on Coral hardware and closes the issue as completed: `promote.yml` then approves the build for the TrueNAS train it was built for (a `verified-train` marker in its release notes) and, for a stable build, promotes it. Installs only ever receive approved builds (see [Per-train approval](build.md#per-train-approval)).
+If anything moved, the workflow writes the state file in one commit and dispatches the builds. Every dispatch names the TrueNAS version and driver, and the daily check also passes the train's runner and ISO URL from its plan; a manual run that leaves them blank gets them from the version's train in `tracked-versions.json`. Every build publishes as a pre-release with a hardware-test issue. A human verifies the build on Coral hardware and closes the issue as completed: `promote.yml` then approves the build for the TrueNAS train it was built for (a `verified-train` marker in its release notes) and makes it a full release, stable or preview. Installs only ever receive approved builds (see [Per-train approval](build.md#per-train-approval)).

@@ -2,19 +2,17 @@ name: Build Coral Sysext
 
 # check-releases.yml reads this title to see which builds are already queued
 # or running, so it never dispatches the same build twice.
-run-name: Build ${{ inputs.truenas_version || 'tracked' }} driver ${{ inputs.gasket_driver_version || 'tracked' }}
+run-name: Build ${{ inputs.truenas_version }} driver ${{ inputs.gasket_driver_version }}
 
 on:
   workflow_dispatch:
     inputs:
       truenas_version:
-        description: 'TrueNAS version (leave blank for the newest tracked train)'
-        required: false
-        default: ''
+        description: 'TrueNAS version, e.g. 27.0.1 or 25.10.9'
+        required: true
       gasket_driver_version:
-        description: 'Gasket driver version (leave blank for latest tracked)'
-        required: false
-        default: ''
+        description: 'Gasket driver version, e.g. 1.0-18.4'
+        required: true
       gasket_ref:
         description: 'Gasket git ref to check out (leave blank for latest tracked)'
         required: false
@@ -60,8 +58,11 @@ permissions:
   contents: write
   issues: write
 
+# One group per build target: the daily check dispatches several targets
+# back to back, and a shared group keeps only one pending run, cancelling
+# the others. A second dispatch of the same target still waits its turn.
 concurrency:
-  group: build-release
+  group: build-release-${{ inputs.truenas_version }}-${{ inputs.gasket_driver_version }}
   cancel-in-progress: false
 
 defaults:
@@ -105,16 +106,20 @@ jobs:
           import json
           with open('.github/tracked-versions.json') as f:
               d = json.load(f)
-          print(d['gasket']['driver'])
           print(d['gasket']['ref'])
           print(d['gasket'].get('repo', 'feranick/gasket-driver'))
           ")
-          TRACKED_GASKET=$(sed -n '1p' <<< "$TRACKED")
-          TRACKED_REF=$(sed -n '2p' <<< "$TRACKED")
-          TRACKED_REPO=$(sed -n '3p' <<< "$TRACKED")
+          TRACKED_REF=$(sed -n '1p' <<< "$TRACKED")
+          TRACKED_REPO=$(sed -n '2p' <<< "$TRACKED")
 
-          VERSION="${INPUT_TRUENAS_VERSION:-$(python3 "$TRAINS" newest)}"
-          GASKET="${INPUT_GASKET_DRIVER_VERSION:-$TRACKED_GASKET}"
+          VERSION="$INPUT_TRUENAS_VERSION"
+          GASKET="$INPUT_GASKET_DRIVER_VERSION"
+          # The run title and concurrency group name the target, so both
+          # inputs must be filled in. The ref is not part of the title.
+          if [ -z "$VERSION" ] || [ -z "$GASKET" ]; then
+            echo "::error title=resolve::truenas_version and gasket_driver_version are required."
+            exit 1
+          fi
           REF="${INPUT_GASKET_REF:-$TRACKED_REF}"
 
           if [ -n "$INPUT_ISO_URL" ]; then
@@ -647,11 +652,9 @@ jobs:
           GASKET_REPO: ${{ needs.resolve.outputs.gasket_repo }}
           RUNNER_IMAGE: ${{ needs.resolve.outputs.runner }}
           BUILD_SHA: ${{ github.sha }}
-          RUN_NUMBER: ${{ steps.build_id.outputs.run_number }}
           REPO: ${{ github.repository }}
-          SHORT_KVER: ${{ steps.kver.outputs.short_kver }}
         run: |
-          envsubst '${TRUENAS_VERSION} ${TRAIN_NAME} ${GASKET_DRIVER} ${GASKET_REF} ${GASKET_REPO} ${REAL_KVER} ${RUNNER_IMAGE} ${BUILD_SHA} ${REPO} ${RUN_NUMBER} ${SHORT_KVER}' > release-notes.md <<'RELEASE_NOTES'
+          envsubst '${TRUENAS_VERSION} ${TRAIN_NAME} ${GASKET_DRIVER} ${GASKET_REF} ${GASKET_REPO} ${REAL_KVER} ${RUNNER_IMAGE} ${BUILD_SHA} ${REPO}' > release-notes.md <<'RELEASE_NOTES'
           ## Coral PCIe TPU Sysext for TrueNAS SCALE ${TRUENAS_VERSION} (${TRAIN_NAME})
 
           | Field | Value |

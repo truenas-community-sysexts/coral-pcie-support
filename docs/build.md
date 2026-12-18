@@ -11,7 +11,7 @@ This project compiles the Coral gasket/apex driver standalone (~10-20 minutes):
 5. Compiles `gasket.ko` and `apex.ko` with the kernel-matching GCC against those exact headers
 6. Packages everything as a squashfs sysext image
 
-The runner image is resolved per-build from TrueNAS's published Debian release (`bookworm` -> `ubuntu-22.04`), so binaries link against a GLIBC that's no newer than the TrueNAS rootfs's. See [Build runner resolution](architecture.md#build-runner-resolution) for the lookup path.
+The runner image is pinned per TrueNAS train in `.github/tracked-versions.json` (25.10 on Debian Bookworm builds on `ubuntu-22.04`, 27 on Debian Trixie on `ubuntu-24.04`), so binaries link against a GLIBC that's no newer than the TrueNAS rootfs's. See [Build runner resolution](architecture.md#build-runner-resolution).
 
 ## TrueNAS-Specific Details
 
@@ -20,13 +20,14 @@ The runner image is resolved per-build from TrueNAS's published Debian release (
 
 ## Automated Updates
 
-A single daily GitHub Actions workflow (`check-releases.yml`, 06:00 UTC) monitors TrueNAS releases and updates `.github/tracked-versions.json`:
+A single daily GitHub Actions workflow (`check-releases.yml`, 06:00 UTC) monitors the upstreams and keeps `.github/tracked-versions.json` current:
 
-- **TrueNAS stable half**: looks for new TrueNAS releases (highest stable `TS-*` tag in `truenas/scale-build`). When the matching ISO is live at `download.truenas.com`, it stages a bump of `truenas.version` (and `truenas.train` on a train rollover).
-- **TrueNAS preview half**: tracks the latest TrueNAS beta or RC (`truenas_preview.version`, e.g. `27.0.0-RC.1`; TrueNAS 26 was renamed 27 at its first RC). Previews are not tagged in `scale-build` and ship no GITMANIFEST. They are published on `iso.sys.truenas.net` in one directory per channel, and the directory moves with the release (`TrueNAS-26-BETA/`, then `TrueNAS-27-RC/`). So this half runs `.github/scripts/latest-preview.py` over the server's root index (every channel) plus the tracked `truenas_preview.channel_url` listing, picks the highest `X.Y.Z-BETA.N` / `-RC.N`, gates on the ISO being uploaded, and moves `truenas_preview.version` and `channel_url` together. The runner is pinned (`truenas_preview.runner`, `ubuntu-24.04`) since there is no GITMANIFEST to auto-resolve from, and the build downloads the ISO via an `iso_url` override.
-- **Gasket half**: monitors [feranick/gasket-driver](https://github.com/feranick/gasket-driver) releases for new tags. Feranick actively maintains kernel compatibility fixes on top of the archived `google/gasket-driver`. When a new release appears, it bumps `gasket.driver` and `gasket.ref`.
+- **Stable trains**: `tracked-versions.json` lists every supported TrueNAS train (`truenas_trains`), each with its download directory, its pinned build runner and, for an older train, the last day it gets builds (`supported_until`). A train keeps getting builds for two years after the next major ships (25.10 until 2028-12-08); the file holds the current trains and dates. `.github/scripts/plan-stable-builds.py` lists each supported train's downloadable versions on `download.truenas.com`, resolves every version's kernel (from `.github/kernel-map.json`, or the version's `rootfs.mtree`), and plans a build of the newest version shipping any kernel that has no build of the current driver for that train yet. A build waiting for its hardware test, a kept draft, or a build already queued or running counts as built, so nothing is built twice; deleting a release is how to force a rebuild. At most 4 builds are dispatched per run, newest train and newest version first; the rest follow on the next run. The plan is recomputed from scratch every run, so a lost dispatch is simply planned again. A version whose build failed in the last 7 days is skipped with a warning instead of retried daily; fix the cause and run `build.yml` by hand. A version whose kernel cannot be read (no `rootfs.mtree`) is built once, with a warning, in case it ships a new kernel.
+- **New majors**: TrueNAS ships one major a year (27, 28, ...) under `download.truenas.com/TrueNAS-<major>/` and no longer uses codenames. When the first final ISO of a new major appears, the daily check adds it to `truenas_trains` with the preview's runner, and gives the previous newest train two more years of builds unless it already has a `supported_until`. That needs `truenas_preview` to still be on the same major. If the preview has already moved on to the next major, the check adopts nothing and reports an error, and the train has to be added by hand with its runner.
+- **TrueNAS preview**: tracks the latest TrueNAS beta or RC (`truenas_preview.version`, e.g. `27.0.0-RC.1`; TrueNAS 26 was renamed 27 at its first RC). Previews are published on `iso.sys.truenas.net` in one directory per channel, and the directory moves with the release (`TrueNAS-26-BETA/`, then `TrueNAS-27-RC/`). So this half runs `.github/scripts/latest-preview.py` over the server's root index (every channel) plus the tracked `truenas_preview.channel_url` listing, picks the highest `X.Y.Z-BETA.N` / `-RC.N`, gates on the ISO being uploaded, and moves `truenas_preview.version` and `channel_url` together. The runner is pinned (`truenas_preview.runner`); set it by hand when a new major's first beta needs a newer runner.
+- **Gasket**: monitors [feranick/gasket-driver](https://github.com/feranick/gasket-driver) releases for new tags. Feranick actively maintains kernel compatibility fixes on top of the archived `google/gasket-driver`. When a new release appears, it bumps `gasket.driver` and `gasket.ref`.
 
-If anything moved, the workflow writes the file in one commit and dispatches builds. A **gasket bump builds both** the stable (25.x) and preview (beta/RC) targets, so each driver release ships both; a TrueNAS-only bump on one channel builds just that channel. Every build publishes as a pre-release with a hardware-test issue, and no install receives it until that test signs it off (see [Per-train approval](#per-train-approval)). Stable builds: verify on Coral PCIe hardware, then close the `hardware-test` issue as completed to promote the build and approve it for its train. **Preview builds stay pre-releases permanently and are never promoted to Latest**: closing their `preview-hardware-test` issue as completed approves them for their own train only (27 for a 27 RC build).
+If anything moved, the workflow writes the file in one commit and dispatches builds. A **gasket bump rebuilds every supported kernel**, paced by the 4-builds-a-run cap, and builds the preview target too while the preview's major is still in beta or RC (once that major is a tracked stable train, its leftover RC is not rebuilt). Until a rebuilt kernel passes its hardware test, the installer keeps serving that kernel's previous approved build. Run the workflow by hand with **dry_run** checked to see the plan and the `tracked-versions.json` change without committing or dispatching anything. Every build publishes as a pre-release with a hardware-test issue, and no install receives it until that test signs it off (see [Per-train approval](#per-train-approval)). Verify the build on Coral PCIe hardware, then close its `hardware-test` (stable) or `preview-hardware-test` (preview) issue as completed: `promote.yml` makes it a full release and approves it for its own train only (27 for a 27 RC build), and a stable box still never installs a preview build.
 
 ## Per-train approval
 
@@ -47,29 +48,14 @@ A sysext's kernel modules bind to the exact kernel string (vermagic must
 equal `uname -r`), and TrueNAS point releases usually reuse the previous
 release's kernel. The pipeline is keyed accordingly:
 
-- check-releases.yml resolves a new stable version's kernel from its
-  rootfs.mtree manifest. If a promoted release for that kernel (with the
-  current driver) already exists and is approved for the new version's
-  train (the installer's rule: its train marker, or no marker at all), no
-  build is dispatched;
-  tracked-versions.json still updates and the installer serves the new
-  version by kernel match. If the only coverage is an unpromoted build
-  awaiting hardware test, no duplicate build is dispatched either, but the
-  tracked version holds until that build is promoted (so the kernel keeps a
-  rebuild path if the build is deleted). Preview (BETA/RC) builds never
-  count as coverage.
-- Transition guard: coverage only counts while the current **Latest**
-  release is kernel-tagged (`k...`). The one line installer runs the
-  `install.sh` attached to Latest, and only k-tag builds ship the
-  kernel-matching installer; a `v<version>` Latest still matches exact
-  TrueNAS versions, so skipping the build would leave the new version with
-  no installable release. While Latest is a v-tag, or when the Latest
-  lookup fails, every new version builds. The first k-tag build promoted
-  to Latest ends the transition.
-- A new kernel, a driver bump, or an unresolvable kernel always builds.
+- check-releases.yml builds per kernel, not per version: a TrueNAS version
+  whose kernel already has a build of the current driver for its train
+  needs nothing, and the installer serves it by kernel match. Preview
+  (BETA/RC) builds never count, since a stable system never installs one.
+- A new kernel or a driver bump always builds.
 - install.sh selects releases by matching `uname -r` against the release's
   `Target kernel` row, falling back to the short kernel encoded in a k-tag
-  when a body lost its row (the same rule check-releases' coverage gate
+  when a body lost its row (the same rule check-releases' build planner
   uses), then verifies the downloaded image's own `usr/lib/modules/<kernel>`
   directory before installing. The `coral.kver`
   asset carries the same kernel string in machine-readable form for
@@ -93,10 +79,10 @@ If you need a build for a TrueNAS version that doesn't have a pre-built release,
 1. **Fork** this repository on GitHub
 2. Go to **Actions** > **Build Coral Sysext** > **Run workflow**
 3. Fill in the parameters:
-   - **TrueNAS version**, e.g., `25.10.3.1` (must match an existing TrueNAS ISO on the download server)
-   - **Gasket driver version**, e.g., `1.0-18` (used in the release tag and for tracking)
-   - **Gasket ref**, e.g., `1.0-18.4` (git ref/tag to check out in `feranick/gasket-driver`)
-   - **Train name**, e.g., `Goldeye` (must match the train iXsystems publishes the ISO under at `download.truenas.com/TrueNAS-SCALE-<train>/<version>/`). The current tracked train lives in [`.github/tracked-versions.json`](../.github/tracked-versions.json).
+   - **TrueNAS version** (required), e.g., `27.0.1` or `25.10.3.1`. The ISO URL and runner come from the version's train in [`.github/tracked-versions.json`](../.github/tracked-versions.json). For a version no tracked train holds (a beta on `iso.sys.truenas.net`, say), also fill in **ISO URL** and **Runner**.
+   - **Gasket driver version** (required), e.g., `1.0-18.4` (used in the release tag and for tracking)
+   - **Gasket ref**, e.g., `1.0-18.4` (git ref/tag to check out in `feranick/gasket-driver`; leave blank for the tracked ref)
+   - **Train name**: leave blank. It only labels the release notes header (`Goldeye`, `27`).
 4. The workflow builds `coral.raw` and creates a GitHub release in your fork (~10-20 min, ~5 min cached). Like every build, it is a pre-release with a hardware-test issue.
 5. Install it pinned to its tag: `curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pcie-support/main/get.sh | sudo bash -s -- --repo=YOU/coral-pcie-support --release=<tag>`. Or close its hardware-test issue in your fork as completed (with Actions enabled there, `promote.yml` approves it), after which `get.sh --repo=YOU/coral-pcie-support` selects it like any approved build.
 
@@ -108,4 +94,4 @@ If you need a build for a TrueNAS version that doesn't have a pre-built release,
 
 ### Version Defaults
 
-The `workflow_dispatch` inputs default to blank. When left blank, the build's `resolve` job reads `.github/tracked-versions.json` at runtime and uses the latest tracked combination (plus auto-resolving the runner from TrueNAS's Debian release). A manual "Run workflow" therefore always targets the latest known-good combo without any extra sync step. You can override any field at dispatch time if you want a different target.
+The TrueNAS version and gasket driver version are required: the run title (`Build <version> driver <driver>`) and the concurrency group name the target, so the daily check sees a manual build as in flight and two runs of the same target queue instead of running side by side. The other inputs default to blank, and the build's `resolve` job fills them in at runtime: the runner, ISO URL and train name from the version's train in `.github/tracked-versions.json`, and the gasket ref and repo from its `gasket` block.

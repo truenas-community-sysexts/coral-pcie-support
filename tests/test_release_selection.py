@@ -128,7 +128,7 @@ class KernelMatch(unittest.TestCase):
         self.assertEqual(p.stdout, "v26.0.0-BETA.2-gasket1.0-18.4-r38")
 
     def test_ktag_matches_when_body_row_is_lost(self):
-        # check-releases' coverage gate counts a k-tag as covering its kernel
+        # check-releases' build planner counts a k-tag as covering its kernel
         # even when the body lost the Target kernel row; the installer must
         # agree, or the gate skips builds for a kernel the installer then
         # refuses to serve.
@@ -579,6 +579,13 @@ class TrainKey(unittest.TestCase):
     def test_garbage_has_no_train(self):
         for v in ("", "abc", "25", "25.", "x25.10"):
             self.assertIsNone(train_key(v), v)
+
+    def test_table_train_key_follows_the_same_rule(self):
+        # truenas_trains.py's copy: test_plan_stable_builds.TrainScope.
+        from test_gen_supported_versions import gsv
+        for v in ("25.10.7", "25.10.3.1", "25.04.2.6", "25.10-RC.1",
+                  "26.0.0-BETA.3", "27.0.1", "", "abc", "25", "25.", "x25.10"):
+            self.assertEqual(gsv.train_key(v), train_key(v) or "", v)
 
     def test_tracked_versions_have_a_train(self):
         # check-releases moves these versions, so pin the rule, not the keys:
