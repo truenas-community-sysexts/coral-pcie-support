@@ -1,4 +1,5 @@
 """Offline unit tests for .github/scripts/gen-supported-versions.py."""
+import datetime
 import importlib.util
 import json
 import unittest
@@ -177,6 +178,120 @@ class KernelRows(unittest.TestCase):
         self.assertEqual(own[0]["tag"], "v25.10.3-gasket1.0-18.4-r2")
 
 
+K65 = "6.18.65-production+truenas"
+K67 = "6.18.67-production+truenas"
+TWO_LAYOUT_MAP = {"trains": {
+    "Fangtooth": {"25.04.2.6": "6.12.15-production+truenas"},
+    "Goldeye": {"25.10.9": "6.12.120-production+truenas"},
+    "27": {"27.0.0": K65, "27.0.1": K67},
+}}
+NEW_TRACKED = {"truenas_trains": [
+    {"version": "27.0.1"},
+    {"codename": "Goldeye", "version": "25.10.9",
+     "supported_until": "2028-12-08"}]}
+OLD_TRACKED = {"truenas": {"version": "25.10.9", "train": "Goldeye"}}
+TODAY = datetime.date(2026, 12, 17)
+
+
+def eol_rows(releases, tracked, today=TODAY, kernel_map=TWO_LAYOUT_MAP):
+    parsed = gsv.parse_releases(releases)
+    eol = gsv.end_of_support_keys(kernel_map, gsv.tracked_trains(tracked),
+                                  today, parsed.keys())
+    stable, preview = gsv.served_releases(parsed)
+    return gsv.build_rows(stable, preview, kernel_map,
+                          gsv.kernel_winners(parsed),
+                          gsv.pending_builds(parsed), eol)
+
+
+def row_for(rows, versions):
+    return [r for r in rows if r["versions"] == versions][0]
+
+
+class TrainColumn(unittest.TestCase):
+    def test_numeric_map_key_row_is_named_by_its_train_key(self):
+        rows = rows_for([release("k6.18.67-gasket1.0-18.4-r51", "27.0.1", "27",
+                                 K67)], kernel_map=TWO_LAYOUT_MAP)
+        row = row_for(rows, "27.0.1")
+        self.assertEqual(row["tag"], "k6.18.67-gasket1.0-18.4-r51")
+        self.assertEqual(row["train"], "27")
+
+    def test_codename_map_key_row_is_named_by_its_train_key(self):
+        rows = rows_for([], kernel_map=TWO_LAYOUT_MAP)
+        self.assertEqual(row_for(rows, "25.10.9")["train"], "25.10")
+
+    def test_rc_build_never_fills_a_stable_27_row(self):
+        rows = rows_for([release("k6.18.65-gasket1.0-18.4-r48", "27.0.0-RC.1",
+                                 "Halfmoon", K65, verified=["27"])],
+                        kernel_map=TWO_LAYOUT_MAP)
+        self.assertEqual(row_for(rows, "27.0.0")["tag"], "")
+
+    def test_same_kernel_build_of_another_train_still_fills_the_row(self):
+        # The table matches by kernel alone. The installer agrees for a
+        # grandfathered build like this one (no verified-train marker).
+        rows = rows_for([release("k6.18.65-gasket1.0-18.4-r52", "25.10.9",
+                                 "Goldeye", K65)], kernel_map=TWO_LAYOUT_MAP)
+        self.assertEqual(row_for(rows, "27.0.0")["tag"],
+                         "k6.18.65-gasket1.0-18.4-r52")
+
+    def test_preview_row_has_a_train(self):
+        rows = rows_for([release("k6.18.65-gasket1.0-18.4-r48", "27.0.0-RC.1",
+                                 "Halfmoon", K65, prerelease=True)],
+                        kernel_map=TWO_LAYOUT_MAP)
+        self.assertEqual(row_for(rows, "27.0.0-RC.1")["train"], "27")
+
+    def test_train_column_renders(self):
+        lines = gsv.render_table(rows_for([], kernel_map=TWO_LAYOUT_MAP))
+        self.assertTrue(lines[0].startswith("| Channel | Train | Kernel |"))
+        line = [ln for ln in lines if "27.0.1" in ln][0]
+        self.assertTrue(line.startswith("| Stable | 27 | "), line)
+
+
+class EndOfSupport(unittest.TestCase):
+    def test_older_untracked_train_is_end_of_support(self):
+        for tracked in (NEW_TRACKED, OLD_TRACKED):
+            rows = eol_rows([], tracked)
+            line = [ln for ln in gsv.render_table(rows) if "25.04.2.6" in ln][0]
+            self.assertIn("_end of support_", line)
+            self.assertNotIn("not built yet", line)
+
+    def test_unmapped_release_of_an_older_train_is_end_of_support(self):
+        rows = eol_rows([release("v24.10.2-gasket1.0-18.4-r30", "24.10.2",
+                                 "Electric Eel", "6.6.44-production+truenas")],
+                        NEW_TRACKED)
+        line = [ln for ln in gsv.render_table(rows) if "24.10.2" in ln][0]
+        self.assertIn("v24.10.2-gasket1.0-18.4-r30", line)
+        self.assertIn("_(end of support)_", line)
+
+    def test_tracked_train_before_its_date_is_supported(self):
+        rows = eol_rows([], NEW_TRACKED)
+        self.assertFalse(row_for(rows, "25.10.9")["eol"])
+        self.assertFalse(row_for(rows, "27.0.0")["eol"])
+
+    def test_tracked_train_past_its_date_keeps_its_build(self):
+        rows = eol_rows([release("k6.12.120-gasket1.0-18.4-r50", "25.10.9",
+                                 "Goldeye", "6.12.120-production+truenas")],
+                        NEW_TRACKED, today=datetime.date(2028, 12, 9))
+        line = [ln for ln in gsv.render_table(rows) if "25.10.9" in ln][0]
+        self.assertIn("k6.12.120-gasket1.0-18.4-r50", line)
+        self.assertIn("_(end of support)_", line)
+
+    def test_last_supported_day_is_still_supported(self):
+        rows = eol_rows([], NEW_TRACKED, today=datetime.date(2028, 12, 8))
+        self.assertFalse(row_for(rows, "25.10.9")["eol"])
+
+    def test_newer_untracked_train_is_supported(self):
+        # The map can see a new major a few minutes before the daily check
+        # adopts it.
+        kmap = {"trains": dict(TWO_LAYOUT_MAP["trains"],
+                               **{"28": {"28.0.0": "6.24.1-production+truenas"}})}
+        rows = eol_rows([], NEW_TRACKED, kernel_map=kmap)
+        self.assertFalse(row_for(rows, "28.0.0")["eol"])
+
+    def test_no_tracked_file_marks_nothing(self):
+        self.assertEqual(gsv.end_of_support_keys(TWO_LAYOUT_MAP, [], TODAY),
+                         set())
+
+
 class RenderTable(unittest.TestCase):
     def test_not_built_yet_cell(self):
         lines = gsv.render_table(rows_for([]))
@@ -200,8 +315,9 @@ class RenderTable(unittest.TestCase):
         unbuilt = [ln for ln in lines if "6.12.91" in ln][0]
         self.assertIn("| 25.10.4 | - | _not built yet_ |", unbuilt)
         legacy = [ln for ln in lines if "v25.10.3-gasket1.0-18.4-r2" in ln][0]
-        self.assertTrue(legacy.startswith("| Stable | - | 25.10.3 |"), legacy)
-        self.assertIn("| _none_ | - | _no data yet_ | - | - |", lines)
+        self.assertTrue(legacy.startswith("| Stable | 25.10 | - | 25.10.3 |"),
+                        legacy)
+        self.assertIn("| _none_ | - | - | _no data yet_ | - | - |", lines)
 
     def test_version_range_helper(self):
         self.assertEqual(gsv.version_range(["25.10.0"]), "25.10.0")
