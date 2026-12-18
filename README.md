@@ -114,8 +114,9 @@ detectors:
 
 If you have a coral dual or multiple coral singles in your system then in your Frigate `config.yaml`:
 
- ```yaml
- coral1:
+```yaml
+detectors:
+  coral1:
     type: edgetpu
     device: pci:0
   coral2:
