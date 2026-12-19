@@ -31,7 +31,7 @@ A build is keyed to the kernel, not the TrueNAS version: TrueNAS point releases 
 | Channel | Train | Kernel | TrueNAS versions | Driver | Release |
 | --- | --- | --- | --- | --- | --- |
 | Stable | 27 | `6.18.67-production+truenas` | 27.0.1 | Gasket 1.0-18.4 | [`k6.18.67-gasket1.0-18.4-r19`](https://github.com/truenas-community-sysexts/coral-pcie-support/releases/tag/k6.18.67-gasket1.0-18.4-r19) _(awaiting hardware-test promotion)_ |
-| Stable | 27 | `6.18.65-production+truenas` | 27.0.0 | - | _not built yet_ |
+| Stable | 27 | `6.18.65-production+truenas` | 27.0.0 | Gasket 1.0-18.4 | [`k6.18.65-gasket1.0-18.4-r20`](https://github.com/truenas-community-sysexts/coral-pcie-support/releases/tag/k6.18.65-gasket1.0-18.4-r20) _(awaiting hardware-test promotion)_ |
 | Stable | 25.10 | `6.12.120-production+truenas` | 25.10.9 | Gasket 1.0-18.4 | [`k6.12.120-gasket1.0-18.4-r18`](https://github.com/truenas-community-sysexts/coral-pcie-support/releases/tag/k6.12.120-gasket1.0-18.4-r18) _(awaiting hardware-test promotion)_ |
 | Stable | 25.10 | `6.12.113-production+truenas` | 25.10.8 | Gasket 1.0-18.4 | [`k6.12.113-gasket1.0-18.4-r17`](https://github.com/truenas-community-sysexts/coral-pcie-support/releases/tag/k6.12.113-gasket1.0-18.4-r17) |
 | Stable | 25.10 | `6.12.105-production+truenas` | 25.10.7 | Gasket 1.0-18.4 | [`k6.12.105-gasket1.0-18.4-r14`](https://github.com/truenas-community-sysexts/coral-pcie-support/releases/tag/k6.12.105-gasket1.0-18.4-r14) |
