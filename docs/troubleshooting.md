@@ -90,3 +90,31 @@ The PREINIT script can detect the mismatch but cannot fix it on its own:
 downloading a new `coral.raw` requires network access, and PREINIT runs
 before the network stack is reliably up. Recovery is intentionally a
 human step.
+
+## `sudo: argv[2] mismatch` and the installer is killed
+
+On TrueNAS 24.10 through 25.10, a run through `sudo` (including a root
+shell opened with `sudo su` or `sudo -i`) can end like this:
+
+```
+sudo: argv[2] mismatch, expected "...", got "..."
+```
+
+TrueNAS turns on sudo's `log_subcmds` on these versions, and the sudo it
+ships kills any command with a single argument of 4096 bytes or more. The
+installers in releases built before the fix passed their release picker to
+Python as one 11.6 KB argument (issue #62).
+
+`get.sh` on `main` is fixed. It picks the release itself and hands that
+release's scripts what they would otherwise look up: the downloaded image
+for an install, and `coral-lib.sh` and `restore.sh` beside the scripts. The
+release's own picker never runs, so the README one-liner works with every
+release:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pcie-support/main/get.sh | sudo bash
+```
+
+An older release's `install.sh` or `uninstall.sh` run directly still fails
+under sudo unless you pin the release with `--release=<tag>`, or run it
+from a real root login (SSH or console as root).
