@@ -182,7 +182,7 @@ At boot, PREINIT runs steps 3 to 5 only.
 
 The deactivation sequence (`restore.sh`):
 
-1. `rmmod apex`, then `rmmod gasket` - refused while a module is in use unless `--force` is given, which leaves the modules loaded until a reboot
+1. Unload `apex` before `gasket`. If `/proc/modules` lists `gasket` as `Live` and `[permanent]` with zero references, leave it loaded until reboot. An active user of either module still blocks removal unless the caller passes `--force`.
 2. `rm -f /run/extensions/coral.raw`
 3. `systemd-sysext unmerge` - drops the overlay of every sysext
 4. `systemd-sysext refresh` and `ldconfig` - re-merges any other sysext still linked in `/run/extensions/` (e.g. NVIDIA)
