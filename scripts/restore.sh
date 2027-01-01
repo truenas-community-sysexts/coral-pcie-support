@@ -95,6 +95,16 @@ for mod in apex gasket; do
         fi
 
         if [ "$NEEDS_REBOOT" = "0" ]; then
+            # A permanent gasket can have zero users but no module exit function.
+            # Only skip removal for a live, unused module. Never force rmmod.
+            if [ "$mod" = gasket ] && awk '
+                $1 == "gasket" && $3 == "0" && $4 ~ /(^|,)\[permanent\](,|$)/ && $5 == "Live" { found = 1 }
+                END { exit !found }
+            ' /proc/modules; then
+                echo "The kernel marks gasket as permanent. It will remain loaded until reboot."
+                NEEDS_REBOOT=1
+                continue
+            fi
             echo "Unloading ${mod} module..."
             if ! rmmod "$mod"; then
                 echo "WARNING: rmmod ${mod} failed unexpectedly."
@@ -166,9 +176,8 @@ echo "Persistence cleanup complete"
 if [ "$NEEDS_REBOOT" = "1" ]; then
     echo ""
     echo "============================================================"
-    echo "  WARNING: apex/gasket modules were still in use when removed."
-    echo "  The modules remain loaded in memory but their backing files"
-    echo "  are gone. A REBOOT IS REQUIRED to fully clean up."
+    echo "  WARNING: One or more Coral modules remain loaded."
+    echo "  A REBOOT IS REQUIRED to unload them."
     echo "  Stop any Coral consumers (e.g. Frigate) before rebooting."
     echo "============================================================"
 fi
