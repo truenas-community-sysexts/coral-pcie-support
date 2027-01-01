@@ -94,6 +94,8 @@ curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pci
 
 The uninstaller refuses to run while `apex` or `gasket` is in use, which is the case whenever Frigate is running with the TPU. It lists the processes holding `/dev/apex*` and exits. Stop Frigate first, then run it again. `--uninstall --force` removes it anyway; the modules stay loaded until you reboot.
 
+If the kernel marks `gasket` as permanent, the uninstaller can finish cleanup even though the module stays loaded. Reboot when prompted. You do not need `--force` for an unused permanent module.
+
 ## Using with Frigate
 
 ### 1. Pass Through the Device

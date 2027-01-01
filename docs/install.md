@@ -31,6 +31,8 @@ curl -fsSL https://raw.githubusercontent.com/truenas-community-sysexts/coral-pci
 
 `--check`, `--help`, `--uninstall` and a path to your own image only use the release's scripts, so on a box whose kernel has no approved build yet they take the newest approved release **built for the box's own train** (by the TrueNAS version in its release notes). A release built for another train never serves them, grandfathered or not: an older train's `--check` inspects another install layout, and its `restore.sh` runs another removal flow. With none, they stop and name the waiting hardware test; `--release=TAG` uses a release anyway.
 
+If the kernel marks an unused `gasket` module as permanent, `--uninstall` skips unloading it and continues cleanup. Reboot to unload the module. This case does not require `--force`.
+
 ## How a release is chosen
 
 The same selection runs in `get.sh`, `install.sh` (when it is not given an image or `--release`) and `uninstall.sh` (when it has no `restore.sh` beside it). A release is a candidate when:

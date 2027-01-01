@@ -27,6 +27,7 @@ Changes since the initial project baseline, organized by area.
 
 ## Install / Restore Scripts
 
+- **Uninstall with a permanent `gasket` module.** The uninstaller now finishes cleanup without `--force` when the kernel marks an idle `gasket` module as permanent. Reboot to unload it. Thanks to @hmantz for diagnosing the issue, writing the fix and testing it on TrueNAS 25.10.9 ([#79](https://github.com/truenas-community-sysexts/coral-pcie-support/issues/79)).
 - **Installers run under sudo on TrueNAS 24.10 to 25.10.** The release picker in `get.sh`, `install.sh` and `uninstall.sh` was passed to Python as one 11.6 KB `python3 -c` argument. TrueNAS turns on sudo's `log_subcmds` on these versions, and the sudo it ships kills any command with an argument of 4096 bytes or more (`sudo: argv[2] mismatch`), so `curl ... | sudo bash` failed for anyone not logged in as root (#62). The picker now runs as `python3 -` from a quoted heredoc and reads the release pages from the file named by `RELEASES_FILE`. A test holds every inline `-c` program in the scripts under 2048 bytes.
 - **Custom source repository.** `install.sh` accepts `--repo=OWNER/NAME` and the `CORAL_REPO` environment variable, so installs from a fork pull artifacts from the fork's releases instead of upstream. The selected repo is recorded in `${PERSIST_DIR}/.coral-repo`.
 - **Branch-aware preinit error messages.** `coral-preinit.sh` reads `.coral-repo` and points kernel-mismatch error output at the source repo's releases page.
